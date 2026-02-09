@@ -1,0 +1,20 @@
+{
+  "name": "music-recognition-service",
+  "version": "1.0.0",
+  "description": "A service for music recognition using Shazam API",
+  "main": "src/app.js",
+  "scripts": {
+    "start": "node src/app.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "^7.3.0",
+    "@prisma/client": "^7.3.0",
+    "dotenv": "^16.6.1",
+    "express": "^4.18.2",
+    "pg": "^8.18.0"
+  },
+  "devDependencies": {
+    "prisma": "^7.3.0"
+  }
+}

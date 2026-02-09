@@ -1,0 +1,82 @@
+import { UnauthorizedException } from "../lib/exceptions";
+import { verifyToken } from "#lib/jwt";
+import prisma from "#lib/prisma";
+import axios from "axios";
+
+//duree de mise en cache de la cle 24h
+const CACHE_DURATION = 24 * 60 * 60 * 1000;
+const FETCH_TIMEOUT = 5000;
+
+let publicKeyCache = null;
+let lastFetchTime = 0;
+
+async function fetchPublicKeyFromService() {
+    try {
+
+        const response = await axios.get(
+            `${process.env.AUTH_SERVICE_URL}/api/key/publicKey`,
+            {
+                timeout: FETCH_TIMEOUT,
+                headers: {
+                    'Accept': 'application/json'
+                }
+            }
+        );
+
+        if (!response.data || !response.data.publicKey) {
+            throw new Error('Format de reponse invalide');
+        }
+
+        publicKeyCache = response.data.publicKey;
+
+        lastFetchTime = Date.now();
+
+        return publicKeyCache;
+
+    } catch (error) {
+        console.error('Erreur recuperation cle publique:', error.message);
+        throw new Error(`Service d'authentification inaccessible: ${error.message}`);
+    }
+}
+
+async function getPublicKey() {
+    const now = Date.now();
+
+    // Retourne la cle en cache si elle est encore valide
+    if (publicKeyCache && (now - lastFetchTime) < CACHE_DURATION) {
+        return publicKeyCache;
+    }
+    //dans le cas contraire on relance une nouvelle requete pour l'obtenir
+    return await fetchPublicKeyFromService();
+}
+
+export async function auth(req, res, next) {
+    const bearerToken =
+        req.headers["authorization"] || req.headers["Authorization"];
+
+    if (!bearerToken || !bearerToken.startsWith("Bearer ")) {
+        throw new UnauthorizedException();
+    }
+
+    const token = bearerToken.split(" ")?.[1];
+
+    const existingToken = await prisma.blackListAccessToken.findUnique({
+        where: { token },
+    });
+    if (existingToken) {
+        throw new UnauthorizedException();
+    }
+    const publicKey=await getPublicKey()
+    const payload = await verifyToken(token, publicKey);
+
+    if (payload) {
+        req.userid = payload.id;
+
+        const user = await prisma.user.findUnique({ where: { id: payload.id } });
+        if (!user || user.disabledAt) throw new UnauthorizedException();
+
+        next();
+    } else {
+        throw new UnauthorizedException();
+    }
+}

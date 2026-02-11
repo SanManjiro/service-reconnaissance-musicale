@@ -5,14 +5,14 @@ import rateLimiter from '../middlewares/rateLimiter.js';
 import {attachWebSocketServer} from "./ws/server.js";
 import * as http from "node:http";
 
-const index = express();
+const app = express();
 const port =Number(process.env.PORT) || 3000;
 const host=process.env.HOST;
-const server=http.createServer(index);
-index.use(express.json());
-index.use(rateLimiter);
+const server=http.createServer(app);
+app.use(express.json());
+app.use(rateLimiter);
 
-index.use('/api/recognition', recognitionRoutes);
+app.use('/api/recognition', recognitionRoutes);
 
 attachWebSocketServer(server);
 

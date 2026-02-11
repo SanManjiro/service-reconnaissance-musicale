@@ -1,2 +1,2 @@
 // Storage service logic
-exports.save = (file) => { /* ... */ };
+export const save = (file) => { /* ... */ };

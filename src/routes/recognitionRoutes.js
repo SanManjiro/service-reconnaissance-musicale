@@ -1,8 +1,9 @@
-const express = require('express');
+import express from 'express';
+import { recognize } from '../controllers/recognitionController.js';
+import uploadMiddleware from '../../middlewares/uploadMiddleware.js';
+
 const router = express.Router();
-const recognitionController = require('../controllers/recognitionController');
-const uploadMiddleware = require('../../middlewares/uploadMiddleware');
 
-router.post('/recognize', uploadMiddleware, recognitionController.recognize);
+router.post('/recognize', uploadMiddleware, recognize);
 
-module.exports = router;
+export default router;

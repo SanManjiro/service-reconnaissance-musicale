@@ -11,3 +11,27 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+// Modèle principal pour les morceaux identifiés
+model RecognizedTrack {
+  id           String   @id @default(cuid())
+  // Identifiant unique fourni par ACRCloud (Crucial pour éviter les doublons)
+  acrId        String   @unique
+  title        String
+  artistName   String
+  albumName    String?
+  // Métadonnées additionnelles
+  label        String? // Maison de disque
+  releaseDate  String?
+  genre        String?
+  spotifyId    String?
+  deezerId     String?
+  youtubeId    String?
+  artworkUrl   String? // URL de la pochette de l'album
+  recognizedAt DateTime @default(now())
+  userId       String
+
+  @@index([artistName])
+  @@index([title])
+  @@index([userId])
+}

@@ -1,3 +1,3 @@
 // Cache service logic
-exports.get = (key) => { /* ... */ };
-exports.set = (key, value) => { /* ... */ };
+export const get = (key) => { /* ... */ };
+export const set = (key, value) => { /* ... */ };

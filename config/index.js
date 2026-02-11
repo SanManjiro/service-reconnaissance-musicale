@@ -1,6 +1,9 @@
-require('dotenv').config();
+import dotenv from 'dotenv';
+import apiKeys from './api-keys.js';
 
-module.exports = {
+dotenv.config();
+
+export default {
     port: process.env.PORT || 3000,
-    apiKeys: require('./api-keys')
+    apiKeys
 };

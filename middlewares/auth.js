@@ -1,6 +1,6 @@
-import { UnauthorizedException } from "../lib/exceptions";
-import { verifyToken } from "#lib/jwt";
-import prisma from "#lib/prisma";
+import { UnauthorizedException } from "../lib/exceptions.js";
+import { verifyToken } from "../lib/jwt.js";
+import prisma from "../lib/prisma.js";
 import axios from "axios";
 
 //duree de mise en cache de la cle 24h

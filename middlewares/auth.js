@@ -50,33 +50,49 @@ async function getPublicKey() {
     return await fetchPublicKeyFromService();
 }
 
-export async function auth(req, res, next) {
-    const bearerToken =
-        req.headers["authorization"] || req.headers["Authorization"];
-
-    if (!bearerToken || !bearerToken.startsWith("Bearer ")) {
-        throw new UnauthorizedException();
-    }
-
-    const token = bearerToken.split(" ")?.[1];
-
+export async function verifyUserToken(token) {
     const existingToken = await prisma.blackListAccessToken.findUnique({
         where: { token },
     });
     if (existingToken) {
         throw new UnauthorizedException();
     }
-    const publicKey=await getPublicKey()
+    const publicKey = await getPublicKey();
     const payload = await verifyToken(token, publicKey);
 
-    if (payload) {
-        req.userid = payload.id;
+    if (!payload) {
+        throw new UnauthorizedException();
+    }
 
-        const user = await prisma.user.findUnique({ where: { id: payload.id } });
-        if (!user || user.disabledAt) throw new UnauthorizedException();
+    const user = await prisma.user.findUnique({ where: { id: payload.id } });
+    if (!user || user.disabledAt) {
+        throw new UnauthorizedException();
+    }
+
+    return user;
+}
+
+export async function auth(req, res, next) {
+    try {
+        const bearerToken =
+            req.headers["authorization"] || req.headers["Authorization"];
+
+        if (!bearerToken || !bearerToken.startsWith("Bearer ")) {
+            throw new UnauthorizedException();
+        }
+
+        const token = bearerToken.split(" ")?.[1];
+
+        const user = await verifyUserToken(token);
+        req.user = user;
+        req.userid = user.id;
 
         next();
-    } else {
-        throw new UnauthorizedException();
+    } catch (error) {
+        if (error instanceof UnauthorizedException) {
+            res.status(401).json({ error: error.message });
+        } else {
+            next(error);
+        }
     }
 }

@@ -31,7 +31,8 @@ model RecognizedTrack {
   recognizedAt DateTime @default(now())
   userId       String
 
-  @@app([artistName])
-  @@app([title])
-  @@app([userId])
+  @@index([artistName])
+  @@index([title])
+  @@index([userId])
+  @@index([recognizedAt])
 }

@@ -1,7 +1,9 @@
-import prisma from "../../lib/prisma.js";
-import { WebSocketServer } from 'ws';import WebSocket from 'ws';
+import { WebSocketServer } from 'ws';
+import WebSocket from 'ws';
 import ACRCloud from 'acrcloud';
 import 'dotenv/config';
+import { verifyUserToken } from "../../middlewares/auth.js";
+import { recognitionService } from "../services/recognitionService.js";
 
 
 const acr = new ACRCloud({
@@ -39,12 +41,28 @@ export function attachWebSocketServer(server) {
         }
 
         if (pathname === '/ws') {
-            // Protection optionnelle (rate limiting)
-            // ... votre logique Arcjet si besoin
+            try {
+                const bearerToken = req.headers['authorization'] || req.headers['Authorization'];
+                if (!bearerToken || !bearerToken.startsWith('Bearer ')) {
+                    socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+                    socket.destroy();
+                    return;
+                }
 
-            wss.handleUpgrade(req, socket, head, (ws) => {
-                wss.emit('connection', ws, req);
-            });
+                const token = bearerToken.split(' ')[1];
+                const user = await verifyUserToken(token);
+
+                // On attache l'utilisateur à la requête pour le récupérer dans 'connection'
+                req.user = user;
+
+                wss.handleUpgrade(req, socket, head, (ws) => {
+                    wss.emit('connection', ws, req);
+                });
+            } catch (err) {
+                console.error('Erreur authentification WS:', err.message);
+                socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+                socket.destroy();
+            }
         } else {
             socket.destroy();
         }
@@ -53,7 +71,8 @@ export function attachWebSocketServer(server) {
     // Connection du websocket
 
     wss.on('connection', (socket, req) => {
-        console.log('Client connecté 🎧');
+        const user = req.user;
+        console.log(`Client connecté 🎧 : ${user.email || user.id}`);
         socket.isActive = true;
         //heartbeat pour verifier si le client est actif
         socket.on('pong', () => {
@@ -91,28 +110,16 @@ export function attachWebSocketServer(server) {
                     if (result.status.code === 0 && result.metadata.music) {
                         const track = result.metadata.music[0];
 
-                        // Sauvegarde Prisma
-                        const saved = await prisma.recognizedTrack.upsert({
-                            where: { acrId: track.acrid },
-                            update: {},
-                            create: {
-                                acrId: track.acrid,
-                                title: track.title,
-                                artistName: track.artists[0].name,
-                                albumName: track.album?.name,
-                            }
-                        }).catch(err => {
-                            console.error('Erreur DB:', err);
-                            return null;
-                        });
+
+                        const saved = await recognitionService.storeRecognition(track, user.id);
 
                         if (saved) {
                             socket.send(JSON.stringify({ type: 'SUCCESS', data: saved }));
+                            // On vide le buffer ensuite en cas de succès
+                            audioBuffer = Buffer.alloc(0);
+                        } else {
+                            socket.send(JSON.stringify({ type: 'ERROR', message: 'Erreur lors de la sauvegarde' }));
                         }
-
-                        socket.send(JSON.stringify({ type: 'SUCCESS', data: saved }));
-                        // On peut vider le buffer après un succès
-                        audioBuffer = Buffer.alloc(0);
                     } else {
                         // Si rien n'est trouvé, on retire les 2 vieilles secondes pour "glisser"
                         audioBuffer = audioBuffer.slice(MIN_BUFFER_SIZE / 2);

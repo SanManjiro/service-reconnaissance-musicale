@@ -1,6 +1,6 @@
 import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
-import shazamService from '../../src/services/shazamService.js';
+import shazamService from '../../src/services/recognitionService.js';
 
 describe('shazamService', () => {
     let mock;

@@ -24,11 +24,11 @@ function sendJson(socket, json) {
 export function attachWebSocketServer(server) {
     const wss = new WebSocketServer({
         noServer: true,
-        path: '/ws',  // Path pour vos clients web
+        path: '/ws',
         maxPayload: 1024 * 1024
     });
 
-    // ✅ LOGIQUE 1: Upgrade HTTP → WebSocket (même port)
+    // requete http pour switcher de http vers websocket
     server.on('upgrade', async (req, socket, head) => {
         let pathname;
         try {
@@ -52,14 +52,13 @@ export function attachWebSocketServer(server) {
                 const token = bearerToken.split(' ')[1];
                 const user = await verifyUserToken(token);
 
-                // On attache l'utilisateur à la requête pour le récupérer dans 'connection'
+                // On attache l'utilisateur à la requête pour le récupérer dans connection
                 req.user = user;
 
                 wss.handleUpgrade(req, socket, head, (ws) => {
                     wss.emit('connection', ws, req);
                 });
             } catch (err) {
-                console.error('Erreur authentification WS:', err.message);
                 socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
                 socket.destroy();
             }
@@ -72,7 +71,6 @@ export function attachWebSocketServer(server) {
 
     wss.on('connection', (socket, req) => {
         const user = req.user;
-        console.log(`Client connecté 🎧 : ${user.email || user.id}`);
         socket.isActive = true;
         //heartbeat pour verifier si le client est actif
         socket.on('pong', () => {
@@ -83,7 +81,7 @@ export function attachWebSocketServer(server) {
             type: 'welcome',
             message: 'Prêt pour la reconnaissance musicale'
         });
-        socket.on('error', console.error);
+        socket.on('error', () => {});
 
         let audioBuffer = Buffer.alloc(0);
         let isAnalyzing = false;
@@ -102,14 +100,14 @@ export function attachWebSocketServer(server) {
             // Si on a 4s de son et qu'on n'est pas déjà en train d'analyser
             if (audioBuffer.length >= MIN_BUFFER_SIZE && !isAnalyzing) {
                 isAnalyzing = true;
-                console.log('Analyse en cours...');
 
                 try {
                     const result = await acr.identify(audioBuffer);
 
-                    if (result.status.code === 0 && result.metadata.music) {
-                        const track = result.metadata.music[0];
-
+                    if (result.status.code === 0 && result.metadata && (result.metadata.music || result.metadata.humming)) {
+                        const track = (result.metadata.music && result.metadata.music.length > 0) 
+                            ? result.metadata.music[0] 
+                            : result.metadata.humming[0];
 
                         const saved = await recognitionService.storeRecognition(track, user.id);
 
@@ -126,7 +124,7 @@ export function attachWebSocketServer(server) {
                         socket.send(JSON.stringify({ type: 'RETRYING' }));
                     }
                 } catch (err) {
-                    console.error('Erreur ident:', err);
+
                 } finally {
                     isAnalyzing = false;
                 }
@@ -134,12 +132,11 @@ export function attachWebSocketServer(server) {
         });
 
         socket.on('close', () => {
-            console.log('Client déconnecté');
             audioBuffer = null;
         });
     });
 
-    // ✅ LOGIQUE 3: Keep-alive toutes les 30s
+    //Chaque 30s on envoit un ping tous tester si le clients est encore actif
     const interval = setInterval(() => {
         wss.clients.forEach((socket) => {
             if (socket.isActive === false) return socket.terminate();

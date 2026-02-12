@@ -9,14 +9,26 @@ export class recognitionService {
                 create: {
                     acrId: track.acrid,
                     title: track.title,
-                    artistName: track.artists[0].name,
+                    artistName: track.artists?.[0]?.name || 'Unknown Artist',
                     albumName: track.album?.name,
-                    userId: userId
+                    userId: String(userId),
+                    label: track.label,
+                    releaseDate: track.release_date
                 }
             });
         } catch (err) {
-            console.error('Erreur DB storeRecognition:', err);
             return null;
+        }
+    }
+
+    static async getUserHistory(userId) {
+        try {
+            return await prisma.recognizedTrack.findMany({
+                where: { userId: userId },
+                orderBy: { recognizedAt: 'desc' }
+            });
+        } catch (err) {
+            throw err;
         }
     }
 }

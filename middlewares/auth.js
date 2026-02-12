@@ -12,7 +12,6 @@ let lastFetchTime = 0;
 
 async function fetchPublicKeyFromService() {
     try {
-
         const response = await axios.get(
             `${process.env.AUTH_SERVICE_URL}/api/key/publicKey`,
             {
@@ -23,18 +22,18 @@ async function fetchPublicKeyFromService() {
             }
         );
 
-        if (!response.data || !response.data.publicKey) {
+        const publicKey = response.data?.data?.publicKey || response.data?.publicKey;
+
+        if (!publicKey) {
             throw new Error('Format de reponse invalide');
         }
 
-        publicKeyCache = response.data.publicKey;
-
+        publicKeyCache = publicKey;
         lastFetchTime = Date.now();
 
         return publicKeyCache;
 
     } catch (error) {
-        console.error('Erreur recuperation cle publique:', error.message);
         throw new Error(`Service d'authentification inaccessible: ${error.message}`);
     }
 }
@@ -51,25 +50,39 @@ async function getPublicKey() {
 }
 
 export async function verifyUserToken(token) {
-    const existingToken = await prisma.blackListAccessToken.findUnique({
-        where: { token },
-    });
-    if (existingToken) {
+    try {
+        const response = await axios.post(
+            `${process.env.AUTH_SERVICE_URL}/api/auth/check-token-blacklist`,
+            { token: token },
+            {
+                timeout: FETCH_TIMEOUT,
+                headers: {
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json'
+                }
+            }
+        );
+
+        if (response.data && response.data.blacklisted === true) {
+            throw new UnauthorizedException('Token révoqué');
+        }
+
+        const publicKey = await getPublicKey();
+
+        const payload = await verifyToken(token, publicKey);
+
+        if (!payload) {
+            throw new UnauthorizedException();
+        }
+
+        const user = {
+            id: payload.userId || payload.id,
+            ...payload
+        };
+        return user;
+    } catch (error) {
         throw new UnauthorizedException();
     }
-    const publicKey = await getPublicKey();
-    const payload = await verifyToken(token, publicKey);
-
-    if (!payload) {
-        throw new UnauthorizedException();
-    }
-
-    const user = await prisma.user.findUnique({ where: { id: payload.id } });
-    if (!user || user.disabledAt) {
-        throw new UnauthorizedException();
-    }
-
-    return user;
 }
 
 export async function auth(req, res, next) {
